@@ -1,8 +1,8 @@
 """Supervisor + two specialists with explicit state handoff."""
 
 from .agents import ResearcherAgent, WriterAgent
-from .state import Fact, Handoff, HandoffState, StateUpdate
-from .supervisor import Supervisor, route, verify_draft
+from .state import Fact, Handoff, HandoffState, StateUpdate, Subtask
+from .supervisor import Supervisor, decompose, route, verify_draft
 
 __all__ = [
     "Fact",
@@ -10,8 +10,10 @@ __all__ = [
     "HandoffState",
     "ResearcherAgent",
     "StateUpdate",
+    "Subtask",
     "Supervisor",
     "WriterAgent",
+    "decompose",
     "route",
     "verify_draft",
 ]

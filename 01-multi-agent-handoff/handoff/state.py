@@ -1,9 +1,11 @@
 """Explicit, typed state that is handed between agents.
 
-The whole point of this demo: agents never share hidden memory. Everything an
-agent knows arrives in a `HandoffState`, and everything it produces leaves as a
-`StateUpdate`. The supervisor is the only component that merges updates into
-state, so every transition is visible in the trace.
+The whole point of this demo: agents never share hidden memory. The supervisor
+owns one `HandoffState` for the whole request. It splits the request into
+`Subtask`s and hands a specialist exactly one subtask at a time. The specialist
+returns a `StateUpdate` for that subtask, and only the supervisor merges it
+back. Every transition is recorded as a `Handoff`, so the trace shows who did
+what, for which subtask, and why.
 """
 
 from __future__ import annotations
@@ -12,7 +14,7 @@ from dataclasses import dataclass, replace
 from typing import Literal
 
 AgentName = Literal["researcher", "writer"]
-Route = Literal["researcher", "writer", "finish"]
+Route = Literal["decompose", "researcher", "writer", "accept", "finish"]
 
 
 @dataclass(frozen=True)
@@ -24,48 +26,74 @@ class Fact:
 
 
 @dataclass(frozen=True)
+class Subtask:
+    """One part of the request. This is all a specialist ever sees."""
+
+    id: str
+    question: str
+    facts: tuple[Fact, ...] = ()
+    researched: bool = False
+    draft: str | None = None
+    cited_sources: tuple[str, ...] = ()
+    done: bool = False
+
+
+@dataclass(frozen=True)
 class Handoff:
-    """One recorded transfer of control: who, to whom, and why."""
+    """One recorded transfer of control: to which node, for which subtask, and why."""
 
     step: int
-    from_agent: str
-    to_agent: str
+    to: Route
+    subtask_id: str | None
     reason: str
 
 
 @dataclass(frozen=True)
-class HandoffState:
-    """The complete, immutable state passed between supervisor and specialists."""
-
-    question: str
-    facts: tuple[Fact, ...] = ()
-    draft: str | None = None
-    cited_sources: tuple[str, ...] = ()
-    review_notes: tuple[str, ...] = ()
-    handoffs: tuple[Handoff, ...] = ()
-    step: int = 0
-    status: Literal["running", "done", "failed"] = "running"
-
-    def apply(self, update: "StateUpdate") -> "HandoffState":
-        """Return a new state with the update merged in. State is never mutated."""
-        return replace(
-            self,
-            facts=self.facts + update.new_facts,
-            draft=update.draft if update.draft is not None else self.draft,
-            cited_sources=(
-                update.cited_sources
-                if update.cited_sources is not None
-                else self.cited_sources
-            ),
-        )
-
-
-@dataclass(frozen=True)
 class StateUpdate:
-    """What a specialist returns. It may only touch the fields it owns."""
+    """What a specialist returns. It may only touch the fields its role owns."""
 
     agent: AgentName
+    subtask_id: str
     new_facts: tuple[Fact, ...] = ()
     draft: str | None = None
     cited_sources: tuple[str, ...] | None = None
     note: str = ""
+
+
+@dataclass(frozen=True)
+class HandoffState:
+    """The complete, immutable state of one request."""
+
+    request: str
+    subtasks: tuple[Subtask, ...] = ()
+    decomposed: bool = False
+    handoffs: tuple[Handoff, ...] = ()
+    review_notes: tuple[str, ...] = ()
+    answer: str | None = None
+    step: int = 0
+    status: Literal["running", "done", "failed"] = "running"
+
+    def subtask(self, subtask_id: str) -> Subtask:
+        for st in self.subtasks:
+            if st.id == subtask_id:
+                return st
+        raise KeyError(subtask_id)
+
+    def with_subtask(self, updated: Subtask) -> "HandoffState":
+        return replace(
+            self,
+            subtasks=tuple(updated if st.id == updated.id else st for st in self.subtasks),
+        )
+
+    def apply(self, update: StateUpdate) -> "HandoffState":
+        """Return a new state with the update merged into its subtask. Never mutates."""
+        st = self.subtask(update.subtask_id)
+        if update.agent == "researcher":
+            st = replace(st, facts=st.facts + update.new_facts, researched=True)
+        elif update.agent == "writer":
+            st = replace(
+                st,
+                draft=update.draft,
+                cited_sources=update.cited_sources if update.cited_sources is not None else (),
+            )
+        return self.with_subtask(st)

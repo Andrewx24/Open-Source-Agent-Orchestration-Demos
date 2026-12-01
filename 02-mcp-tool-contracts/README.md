@@ -93,3 +93,7 @@ Agents fail at the boundary between the model and the world. A model calls a too
 | Server hangs | Per-request client timeout |
 
 This server implements only the tools part of MCP. Resources, prompts and the HTTP transport are left out to keep the demo focused. For a production server, use the official [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk); the contracts in `tools.py` carry over unchanged.
+
+## License
+
+[MIT](LICENSE)

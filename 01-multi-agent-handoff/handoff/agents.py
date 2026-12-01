@@ -1,16 +1,17 @@
 """Two specialist agents.
 
 They are deterministic stand-ins for LLM calls so the demo runs offline and the
-tests are stable. Each one has a single `run(state) -> StateUpdate` method; to
-use a real model, replace the body of `run` and keep the signature. The
-orchestration code does not change.
+tests are stable. Each one has a single `run(subtask) -> StateUpdate` method and
+sees only the subtask it was handed, never the whole request. To use a real
+model, replace the body of `run` and keep the signature. The orchestration code
+does not change.
 """
 
 from __future__ import annotations
 
 import re
 
-from .state import Fact, HandoffState, StateUpdate
+from .state import Fact, StateUpdate, Subtask
 
 # A tiny knowledge base. In a real system this is a vector store or search API.
 KNOWLEDGE_BASE: dict[str, str] = {
@@ -35,7 +36,7 @@ def _tokens(text: str) -> set[str]:
 
 
 class ResearcherAgent:
-    """Finds facts relevant to the question. Owns: `facts`."""
+    """Finds facts relevant to one subtask. Owns: `facts`."""
 
     name = "researcher"
 
@@ -43,9 +44,9 @@ class ResearcherAgent:
         self.kb = knowledge_base if knowledge_base is not None else KNOWLEDGE_BASE
         self.top_k = top_k
 
-    def run(self, state: HandoffState) -> StateUpdate:
-        query = _tokens(state.question)
-        known = {f.source_id for f in state.facts}
+    def run(self, subtask: Subtask) -> StateUpdate:
+        query = _tokens(subtask.question)
+        known = {f.source_id for f in subtask.facts}
         scored = sorted(
             (
                 (len(query & _tokens(text)), source_id, text)
@@ -56,27 +57,28 @@ class ResearcherAgent:
         )
         hits = tuple(Fact(sid, text) for score, sid, text in scored[: self.top_k] if score > 0)
         note = f"found {len(hits)} fact(s)" if hits else "no relevant facts found"
-        return StateUpdate(agent="researcher", new_facts=hits, note=note)
+        return StateUpdate(agent="researcher", subtask_id=subtask.id, new_facts=hits, note=note)
 
 
 class WriterAgent:
-    """Drafts an answer using only facts in state. Owns: `draft`, `cited_sources`."""
+    """Drafts an answer to one subtask from its facts. Owns: `draft`, `cited_sources`."""
 
     name = "writer"
 
-    def run(self, state: HandoffState) -> StateUpdate:
-        if not state.facts:
+    def run(self, subtask: Subtask) -> StateUpdate:
+        if not subtask.facts:
             return StateUpdate(
                 agent="writer",
+                subtask_id=subtask.id,
                 draft="I could not find information about that. A human agent will follow up.",
                 cited_sources=(),
                 note="no facts available; wrote a fallback answer",
             )
-        sentences = [f"{fact.text} [{fact.source_id}]" for fact in state.facts]
-        draft = " ".join(sentences)
+        draft = " ".join(f"{fact.text} [{fact.source_id}]" for fact in subtask.facts)
         return StateUpdate(
             agent="writer",
+            subtask_id=subtask.id,
             draft=draft,
-            cited_sources=tuple(f.source_id for f in state.facts),
-            note=f"drafted answer citing {len(state.facts)} source(s)",
+            cited_sources=tuple(f.source_id for f in subtask.facts),
+            note=f"drafted answer citing {len(subtask.facts)} source(s)",
         )

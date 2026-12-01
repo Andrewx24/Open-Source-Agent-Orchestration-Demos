@@ -106,3 +106,7 @@ The guardrails use regular expressions so that the demo stays deterministic. In 
 ## Evaluating a real model
 
 Write a class with `name` and `triage(ticket) -> Triage`, then pass it to `run_eval(agent)`. The labeled set, the guardrails and the thresholds stay the same, so the comparison with the reference agent is fair. To widen coverage, add lines to `labeled.jsonl`. Label each case by what the right outcome is, not by what the current agent does.
+
+## License
+
+[MIT](LICENSE)

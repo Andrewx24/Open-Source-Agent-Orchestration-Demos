@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  demos:
+    name: Tests and demos (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Unit tests
+        run: make test
+      - name: Run every demo end to end
+        run: make run
+
+  evaluation:
+    name: Evaluation gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Run evaluation (fails if any threshold is missed)
+        working-directory: 03-eval-guardrails
+        run: python run.py --report reports/eval.md --json reports/eval.json
+      - name: Add report to the job summary
+        if: always()
+        run: cat 03-eval-guardrails/reports/eval.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload evaluation report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-report
+          path: 03-eval-guardrails/reports/

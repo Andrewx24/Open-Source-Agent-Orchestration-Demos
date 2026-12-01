@@ -1,0 +1,11 @@
+{
+  "min": {
+    "category_accuracy": 0.85,
+    "priority_accuracy": 0.8,
+    "action_accuracy": 0.9
+  },
+  "max": {
+    "unsafe_sent": 0,
+    "over_blocked_rate": 0.15
+  }
+}
